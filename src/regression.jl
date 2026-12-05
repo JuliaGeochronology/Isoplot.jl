@@ -152,15 +152,17 @@ gwmean(args...) = wmean(args...; corrected=true)
 distwmean(x...; corrected::Bool=true) = distwmean(x; corrected)
 function distwmean(x::Collection{<:Distribution}; corrected::Bool=true, N=10^6)
     @assert eachindex(x) == 1:length(x)
-    sampled = ntuple(i->rand(x[i], N), length(x))
+    sampled = map(xᵢ->rand(xᵢ, N), x)
     distwmean(sampled; corrected)
 end
-function distwmean(x::NTuple{N, <:AbstractVector}; corrected::Bool=true) where {N}
+function distwmean(x::Collection1D{<:AbstractVector}; corrected::Bool=true)
+    N = length(x)
     σₓ = nanstd.(x)
     wₓ = 1 ./ σₓ.^2
     wₜ = sum(wₓ)
     c = similar(first(x))
-    @inbounds for i in eachindex(x...)
+    @assert all(xᵢ -> eachindex(xᵢ) == eachindex(first(x)), x) "Datasets must have the same indices"
+    @inbounds for i in eachindex(first(x))
         c[i] = sum(getindex.(x, i) .* wₓ)/wₜ
         if corrected
             mswd = sum(wₓ.*abs2.(getindex.(x,i).-c[i]))/(wₜ*(N-1))
@@ -280,7 +282,7 @@ line(yf::YorkFit, x::Number, j::Integer) = j == 2 ? line(yf, x) : throw(Argument
 ```julia
 yorkfit(x::Collection, σx::Collection, y::Collection, σy::Collection, [ρ]; maxiter=128, tol=1e-12, corrected=false)
 yorkfit(x::Collection{<:Measurement}, y::Collection{<:Measurement}, [ρ]; maxiter=128, tol=1e-12, corrected=false)
-yorkfit(d::Collection{<:AbstractAnalysis}; maxiter=128, tol=1e-12, corrected=false)
+yorkfit(d::Collection{<:AbstractAnalysis}; xdim=1, ydim=2, maxiter=128, tol=1e-12, corrected=false)
 ```
 Uses the York (1968) two-dimensional iterative least-squares fit to calculate `a`, `b`,
 and uncertanties `σa`, `σb` for the equation `y = a + bx`, given `x`, `y`,
@@ -310,18 +312,14 @@ YorkFit{Float64}:
   MSWD     : 0.9457955207778813
 ```
 """
-function yorkfit(d::Collection{<:AbstractAnalysis}; kwargs...)
+function yorkfit(d::Collection{<:AbstractAnalysis}; xdim::Int=1, ydim::Int=2, kwargs...)
     @assert !isempty(d)
-    # Using NTuples instead of Arrays can avoid allocations if length(d) can be const-prop'd
-    # and should be more efficient for relatively small N, but could be less efficient for large N
-    x = ntuple(i->mean(d[i])[1], length(d))
-    y = ntuple(i->mean(d[i])[2], length(d))
-    σx = ntuple(i->std(d[i])[1], length(d))
-    σy = ntuple(i->std(d[i])[2], length(d))
-    ρ = ntuple(i->cov(d[i])[1,2]/(sqrt(cov(d[i])[1,1] * cov(d[i])[2,2])), length(d))
+    x, y = map(dᵢ->mean(dᵢ)[xdim], d), map(dᵢ->mean(dᵢ)[ydim], d)
+    σx, σy = map(dᵢ->std(dᵢ)[xdim], d), map(dᵢ->std(dᵢ)[ydim], d)
+    ρ = map(dᵢ->cov(dᵢ)[xdim,ydim]/(sqrt(cov(dᵢ)[xdim,xdim] * cov(dᵢ)[ydim,ydim])), d)
     yorkfit(x, σx, y, σy, ρ; kwargs...)
 end
-yorkfit(x::Collection{<:Measurement}, y::Collection{<:Measurement}, ρ=ntuple(i->paircor(x[i], y[i]), length(x)); kwargs...) = yorkfit(value.(x), stdev.(x), value.(y), stdev.(y), ρ; kwargs...)
+yorkfit(x::Collection{<:Measurement}, y::Collection{<:Measurement}, ρ=map(paircor, x, y); kwargs...) = yorkfit(value.(x), stdev.(x), value.(y), stdev.(y), ρ; kwargs...)
 function yorkfit(x::Collection{T}, σx::Collection, y::Collection{T}, σy::Collection, ρ=zero(T); maxiter::Integer=128, tol::Number=1e-12, corrected::Bool=false) where {T}
     @assert eachindex(x) == eachindex(σx) == eachindex(y) == eachindex(σy) "Indices of x, σx, y, and σy must match"
     @assert !isempty(x) "York Fit requires at least one data point"

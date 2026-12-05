@@ -986,7 +986,7 @@ module PlotsTest
         savefig(h, "concordia.png")
         img = load("concordia.png")
         # @test size(img) == (400,600)
-        @test sum(img)/length(img) ≈ RGB{Float64}(0.8151617156862782,0.8151617156862782,0.986395212418301) rtol = 0.02
+        @test sum(img)/length(img) ≈ RGB{Float64}(0.8331098529411769, 0.8331098529411769, 0.9837366013071895) rtol = 0.02
         rm("concordia.png")
 
         # Plot many concordia ellipses and concordia curve

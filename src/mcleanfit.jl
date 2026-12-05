@@ -154,7 +154,7 @@ function mcleanfit(x::Collection{T}, σx::Collection, y::Collection, σy::Collec
     end
     return mcleanfit(p, Σ; kwargs...)
 end
-mcleanfit(x::Collection{<:Measurement}, y::Collection{<:Measurement}, ρ=ntuple(i->paircor(x[i], y[i]), length(x)); kwargs...) = mcleanfit(value.(x), stdev.(x), value.(y), stdev.(y), ρ; kwargs...)
+mcleanfit(x::Collection{<:Measurement}, y::Collection{<:Measurement}, ρ=map(paircor, x, y); kwargs...) = mcleanfit(value.(x), stdev.(x), value.(y), stdev.(y), ρ; kwargs...)
 function mcleanfit(d::Collection{<:AbstractAnalysis}; kwargs...)
     @assert !isempty(d)
     return mcleanfit([mean(dᵢ) for dᵢ in d], [cov(dᵢ) for dᵢ in d]; kwargs...)
